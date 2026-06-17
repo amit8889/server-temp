@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Firmware Upload</title>
+  <style>
+    :root { --accent: #2563eb; --bg: #f1f5f9; --card: #ffffff; --text: #0f172a; --muted: #64748b; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg); color: var(--text); min-height: 100vh;
+      display: flex; align-items: flex-start; justify-content: center; padding: 40px 16px;
+    }
+    .wrap { width: 100%; max-width: 640px; }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    .sub { color: var(--muted); margin: 0 0 24px; font-size: 14px; }
+    .card { background: var(--card); border-radius: 14px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-bottom: 20px; }
+
+    /* Upload drop zone / icon */
+    .drop {
+      border: 2px dashed #cbd5e1; border-radius: 12px; padding: 32px; text-align: center;
+      cursor: pointer; transition: .15s; user-select: none;
+    }
+    .drop:hover, .drop.drag { border-color: var(--accent); background: #eff6ff; }
+    .icon { font-size: 48px; line-height: 1; }
+    .drop p { margin: 12px 0 0; color: var(--muted); font-size: 14px; }
+    .chosen { margin-top: 14px; font-size: 14px; font-weight: 600; color: var(--accent); min-height: 18px; }
+
+    .btn {
+      margin-top: 16px; width: 100%; padding: 12px; border: 0; border-radius: 10px;
+      background: var(--accent); color: #fff; font-size: 15px; font-weight: 600; cursor: pointer;
+    }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    .status { margin-top: 12px; font-size: 13px; text-align: center; min-height: 16px; }
+
+    h2 { font-size: 16px; margin: 0 0 12px; }
+    .file-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 0; border-top: 1px solid #f1f5f9; gap: 12px;
+    }
+    .file-row:first-of-type { border-top: 0; }
+    .fname { font-size: 14px; word-break: break-all; }
+    .fmeta { font-size: 12px; color: var(--muted); }
+    .dl {
+      text-decoration: none; background: #e0e7ff; color: var(--accent);
+      padding: 7px 14px; border-radius: 8px; font-size: 13px; font-weight: 600; white-space: nowrap;
+    }
+    .dl:hover { background: #c7d2fe; }
+    .empty { color: var(--muted); font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Firmware Upload</h1>
+    <p class="sub">Upload a firmware file, then download it any time.</p>
+
+    <div class="card">
+      <div class="drop" id="drop">
+        <div class="icon">⬆️</div>
+        <p>Click here to choose a firmware file (or drag &amp; drop)</p>
+        <div class="chosen" id="chosen"></div>
+      </div>
+      <input type="file" id="fileInput" hidden />
+      <button class="btn" id="uploadBtn" disabled>Upload</button>
+      <div class="status" id="status"></div>
+    </div>
+
+    <div class="card">
+      <h2>Uploaded files</h2>
+      <div id="list"><p class="empty">Loading…</p></div>
+    </div>
+  </div>
+
+  <script>
+    const drop = document.getElementById("drop");
+    const fileInput = document.getElementById("fileInput");
+    const chosen = document.getElementById("chosen");
+    const uploadBtn = document.getElementById("uploadBtn");
+    const status = document.getElementById("status");
+    const list = document.getElementById("list");
+    let selectedFile = null;
+
+    drop.addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", () => setFile(fileInput.files[0]));
+
+    // Drag & drop support
+    ["dragover", "dragenter"].forEach((e) =>
+      drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.add("drag"); })
+    );
+    ["dragleave", "drop"].forEach((e) =>
+      drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.remove("drag"); })
+    );
+    drop.addEventListener("drop", (ev) => setFile(ev.dataTransfer.files[0]));
+
+    function setFile(file) {
+      selectedFile = file || null;
+      chosen.textContent = selectedFile ? "Selected: " + selectedFile.name : "";
+      uploadBtn.disabled = !selectedFile;
+      status.textContent = "";
+    }
+
+    uploadBtn.addEventListener("click", async () => {
+      if (!selectedFile) return;
+      uploadBtn.disabled = true;
+      status.style.color = "#64748b";
+      status.textContent = "Uploading…";
+      try {
+        const res = await fetch("/upload", {
+          method: "POST",
+          headers: { "x-filename": selectedFile.name },
+          body: selectedFile,
+        });
+        if (!res.ok) throw new Error("server error");
+        status.style.color = "#16a34a";
+        status.textContent = "✓ Uploaded successfully";
+        setFile(null);
+        fileInput.value = "";
+        loadFiles();
+      } catch (err) {
+        status.style.color = "#dc2626";
+        status.textContent = "✗ Upload failed";
+        uploadBtn.disabled = false;
+      }
+    });
+
+    function fmtSize(bytes) {
+      if (bytes < 1024) return bytes + " B";
+      if (bytes < 1048576) return (bytes / 1024).toFixed(1) + " KB";
+      return (bytes / 1048576).toFixed(2) + " MB";
+    }
+
+    async function loadFiles() {
+      try {
+        const files = await (await fetch("/files")).json();
+        if (!files.length) {
+          list.innerHTML = '<p class="empty">No files uploaded yet.</p>';
+          return;
+        }
+        list.innerHTML = files.map((f) => `
+          <div class="file-row">
+            <div>
+              <div class="fname">${f.name}</div>
+              <div class="fmeta">${fmtSize(f.size)} · ${new Date(f.uploaded).toLocaleString()}</div>
+            </div>
+            <a class="dl" href="/download?name=${encodeURIComponent(f.name)}">Download</a>
+          </div>`).join("");
+      } catch {
+        list.innerHTML = '<p class="empty">Could not load file list.</p>';
+      }
+    }
+
+    loadFiles();
+  </script>
+</body>
+</html>
