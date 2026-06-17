@@ -73,19 +73,19 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // --- Download a specific file ---
+  // --- Download the current firmware (only one file is ever stored) ---
   if (req.method === "GET" && url.pathname === "/download") {
-    const name = safeName(url.searchParams.get("name"));
-    const filePath = path.join(DATA_DIR, name);
-    if (!name || !fs.existsSync(filePath)) {
+    const names = fs.readdirSync(DATA_DIR);
+    if (names.length === 0) {
       res.writeHead(404);
-      return res.end("file not found");
+      return res.end("no firmware available");
     }
+    const name = names[0];
     res.writeHead(200, {
       "Content-Type": "application/octet-stream",
       "Content-Disposition": `attachment; filename="${name}"`,
     });
-    fs.createReadStream(filePath).pipe(res);
+    fs.createReadStream(path.join(DATA_DIR, name)).pipe(res);
     return;
   }
 

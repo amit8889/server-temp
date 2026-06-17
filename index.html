@@ -143,7 +143,7 @@
               <div class="fname">${f.name}</div>
               <div class="fmeta">${fmtSize(f.size)} · ${new Date(f.uploaded).toLocaleString()}</div>
             </div>
-            <a class="dl" href="/download?name=${encodeURIComponent(f.name)}">Download</a>
+            <a class="dl" href="/download">Download</a>
           </div>`).join("");
       } catch {
         list.innerHTML = '<p class="empty">Could not load file list.</p>';
